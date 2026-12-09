@@ -90,7 +90,7 @@ ul.purpose li::before{content:"◆";color:var(--gold);font-size:8px;margin-right
 @media print{
   @page{size:A4;margin:0}
   html,body{width:210mm;height:297mm;background:#fff;padding:0}
-  .toolbar,.resign,.toast{display:none!important}
+  .toolbar,.resign,.toast,.submit-panel{display:none!important}
   .page{width:210mm;height:297mm;min-height:0;max-width:none;box-shadow:none;margin:0;overflow:hidden;
     -webkit-print-color-adjust:exact;print-color-adjust:exact}
   .inner{padding:12mm 15mm 9mm}
@@ -106,6 +106,10 @@ ul.purpose li::before{content:"◆";color:var(--gold);font-size:8px;margin-right
   .hint{display:none}
   .foot{margin-top:10px}
 }
+
+.submit-panel{max-width:794px;margin:16px auto 24px;padding:20px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.submit-panel h2{margin-bottom:10px}.submit-panel p{font-size:13px;margin:8px 0}.submit-panel .btn{width:100%;font-size:16px;padding:12px}.submit-panel .btn:disabled{opacity:.55;cursor:default}.submit-panel .status{white-space:pre-line;font-weight:500;color:var(--navy)}.submit-panel .status.error{color:#9a302a}.submit-panel .status.ok{color:#23603d}
+@media(max-width:600px){.submit-panel{margin:12px 10px 24px}.toolbar{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -173,6 +177,13 @@ ul.purpose li::before{content:"◆";color:var(--gold);font-size:8px;margin-right
     <p class="foot">Maple Montessori LAB 교실 · Enrollment Confirmation</p>
   </div>
 </main>
+<section class="submit-panel" aria-labelledby="submitTitle">
+  <h2 id="submitTitle">3. 등록 확인서 제출</h2>
+  <p>작성한 학생 정보, 보호자 정보, 체크 항목 및 서명이 포함된 확인서를 메이플 몬테소리의 지정 이메일로 전송합니다. 제출 전 내용을 확인해 주세요.</p>
+  <button class="btn" type="button" id="sendBtn">제출하기</button>
+  <p id="sendStatus" class="status" role="status" aria-live="polite"></p>
+  <p>전송 후 필요하시면 상단의 이미지 또는 PDF 저장 기능으로 사본을 보관해 주세요.</p>
+</section>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -184,12 +195,13 @@ ul.purpose li::before{content:"◆";color:var(--gold);font-size:8px;margin-right
   function setup(force){
     var r=box.getBoundingClientRect();
     if(!force&&Math.abs(r.width-cw)<1&&Math.abs(r.height-ch)<1)return;
-    var d=window.devicePixelRatio||1,img=dirty?cv.toDataURL():null;
+    var d=window.devicePixelRatio||1,img=null;
+    if(dirty){img=document.createElement('canvas');img.width=cv.width;img.height=cv.height;img.getContext('2d').drawImage(cv,0,0);}
     cw=r.width;ch=r.height;
     cv.width=Math.max(1,Math.round(r.width*d));cv.height=Math.max(1,Math.round(r.height*d));
     ctx.setTransform(d,0,0,d,0,0);
     ctx.lineWidth=2.2;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#1b2a4a';ctx.fillStyle='#1b2a4a';
-    if(img){var i=new Image();i.onload=function(){ctx.drawImage(i,0,0,r.width,r.height)};i.src=img;}
+    if(img){ctx.drawImage(img,0,0,r.width,r.height);}
   }
   function pt(e){
     var t=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;
@@ -241,38 +253,67 @@ ul.purpose li::before{content:"◆";color:var(--gold);font-size:8px;margin-right
   });
 
   var imgBtn=document.getElementById('saveImg');
-  imgBtn.addEventListener('click',function(){
-    if(!window.html2canvas){say('이미지 저장 모듈을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');return;}
+  var sendBtn=document.getElementById('sendBtn'), status=document.getElementById('sendStatus');
+  function report(msg, kind){status.textContent=msg;status.className='status '+(kind||'');}
+  function capture(){
+    if(!window.html2canvas)return Promise.reject(new Error('이미지 저장 모듈을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));
     var vals=[].map.call(document.querySelectorAll('input.field'),function(i){return i.value});
     var chks=[].map.call(document.querySelectorAll('.chk input'),function(i){return i.checked});
-    var label=imgBtn.textContent;imgBtn.disabled=true;imgBtn.textContent='저장 중…';
-    html2canvas(document.querySelector('.page'),{
-      scale:2,backgroundColor:'#fffdf7',useCORS:true,windowWidth:794,
-      onclone:function(doc){
-        doc.querySelector('.page').style.boxShadow='none';
-        [].forEach.call(doc.querySelectorAll('.resign,.hint'),function(el){el.style.display='none'});
-        [].forEach.call(doc.querySelectorAll('input.field'),function(el,n){
-          var d=doc.createElement('div');d.className=el.className;d.textContent=vals[n]||'';
-          d.style.minHeight='34px';el.parentNode.replaceChild(d,el);
-        });
-        [].forEach.call(doc.querySelectorAll('.chk input'),function(el,n){
-          var sp=doc.createElement('span');
-          sp.style.cssText='width:20px;height:20px;flex:none;border:1.5px solid #1b2a4a;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;font-weight:700;color:#fff;background:'+(chks[n]?'#1b2a4a':'#fff');
-          sp.textContent=chks[n]?'✓':'';el.parentNode.replaceChild(sp,el);
-        });
-      }
-    }).then(function(c){
-      c.toBlob(function(blob){
-        var file=new File([blob],'enrollment_confirmation.png',{type:'image/png'});
-        if(navigator.canShare&&navigator.canShare({files:[file]})){
-          navigator.share({files:[file],title:'입학 등록 확인서'}).catch(function(){});
-        }else{
-          var a=document.createElement('a');a.href=URL.createObjectURL(blob);
-          a.download='enrollment_confirmation.png';document.body.appendChild(a);a.click();a.remove();
+    var sig=dirty?cv.toDataURL('image/png'):null;
+    return Promise.resolve(document.fonts?document.fonts.ready:null).then(function(){
+      return html2canvas(document.querySelector('.page'),{
+        scale:2,backgroundColor:'#fffdf7',useCORS:true,windowWidth:794,
+        onclone:function(doc){
+          doc.querySelector('.page').style.boxShadow='none';
+          [].forEach.call(doc.querySelectorAll('.resign,.hint'),function(el){el.style.display='none'});
+          [].forEach.call(doc.querySelectorAll('input.field'),function(el,n){
+            var d=doc.createElement('div');d.className=el.className;d.textContent=vals[n]||'';
+            d.style.minHeight='34px';d.style.overflowWrap='anywhere';el.parentNode.replaceChild(d,el);
+          });
+          [].forEach.call(doc.querySelectorAll('.chk input'),function(el,n){
+            var sp=doc.createElement('span');
+            sp.style.cssText='width:20px;height:20px;flex:none;border:1.5px solid #1b2a4a;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;font-weight:700;color:#fff;background:'+(chks[n]?'#1b2a4a':'#fff');
+            sp.textContent=chks[n]?'✓':'';el.parentNode.replaceChild(sp,el);
+          });
+          if(sig){var old=doc.getElementById('pad'), im=doc.createElement('img');im.src=sig;im.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';old.parentNode.replaceChild(im,old);}
         }
-      },'image/png');
+      });
+    });
+  }
+  imgBtn.addEventListener('click',function(){
+    var label=imgBtn.textContent;imgBtn.disabled=true;imgBtn.textContent='저장 중…';
+    capture().then(function(c){
+      return new Promise(function(resolve,reject){c.toBlob(function(blob){
+        if(!blob){reject(new Error('이미지를 만들지 못했습니다.'));return;}
+        var file=new File([blob],'enrollment_confirmation.png',{type:'image/png'});
+        if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'입학 등록 확인서'}).then(resolve).catch(function(err){if(err.name==='AbortError')resolve();else reject(err);});return;}
+        var a=document.createElement('a'), url=URL.createObjectURL(blob);a.href=url;
+        a.download='enrollment_confirmation.png';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},30000);resolve();
+      },'image/png');});
     }).catch(function(){say('이미지 저장에 실패했습니다. 다시 시도해 주세요.')})
     .then(function(){imgBtn.disabled=false;imgBtn.textContent=label});
+  });
+  var submitted=false;
+  var requiredFields=['sname','sbirth','gname','rel','date'];
+  sendBtn.addEventListener('click',function(){
+    if(submitted||sendBtn.disabled)return;
+    for(var j=0;j<requiredFields.length;j++){
+      var f=document.getElementById(requiredFields[j]);if(!f.value.trim()||!f.checkValidity()){report('학생 및 보호자 정보와 날짜를 모두 입력해 주세요.','error');f.focus();return;}
+    }
+    if(!document.querySelector('input[name="prog"]:checked')){report('등록 프로그램을 선택해 주세요.','error');return;}
+    if(!dirty){report('보호자 서명을 작성해 주세요.','error');document.getElementById('sigbox').scrollIntoView({block:'center'});return;}
+    if(!(window.google&&google.script&&google.script.run)){report('메일 전송용 웹앱에 연결되지 않았습니다. 학교에 문의해 주세요.','error');return;}
+    if(!window.confirm('작성한 확인서와 서명을 학교 이메일로 전송하시겠습니까?'))return;
+    sendBtn.disabled=true;sendBtn.textContent='전송 중…';report('확인서를 전송하고 있습니다.');
+    function fail(message){sendBtn.disabled=false;sendBtn.textContent='제출하기';report(message,'error');}
+    capture().then(function(c){
+      var image=c.toDataURL('image/png');
+      if(image.length>8000000)throw new Error('첨부 파일이 너무 큽니다. 이미지로 저장한 후 학교에 문의해 주세요.');
+      google.script.run.withSuccessHandler(function(result){
+        if(!result||!result.ok){fail(result&&result.message?result.message:'전송을 확인할 수 없습니다. 학교에 문의해 주세요.');return;}
+        submitted=true;sendBtn.textContent='제출 완료';report('메일 발송이 완료되었습니다.\n접수번호: '+result.receipt+'\n필요하시면 확인서 사본을 저장해 주세요.','ok');
+      }).withFailureHandler(function(){fail('발송 결과를 확인하지 못했습니다. 중복 제출을 피하려면 먼저 학교에 접수 여부를 확인해 주세요.');}).submitEnrollment({image:image});
+    }).catch(function(err){fail(err&&err.message?err.message:'확인서를 만들지 못했습니다. 다시 시도해 주세요.');});
   });
 })();
 </script>
